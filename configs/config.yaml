@@ -1,51 +1,39 @@
-# Brain Tumor Segmentation - Training Configuration
-# =================================================
+# all the settings for the project live in this one file
 
 data:
-  raw_dir: "data/raw"
-  processed_dir: "data/processed"
-  num_workers: 4
-  # BraTS MRI modalities: T1, T1ce (contrast-enhanced), T2, FLAIR
-  modalities: ["t1", "t1ce", "t2", "flair"]
-  # Tumor labels: 0=background, 1=necrotic/non-enhancing, 2=edema, 4=enhancing
-  num_classes: 4
+  raw_dir: data/raw               # the BraTS case folders go here
+  processed_dir: data/processed   # preprocess.py saves its output here
+  crop_size: 192                  # every slice becomes 192 x 192
+  val_fraction: 0.15              # share of patients used to pick the best model
+  test_fraction: 0.15             # share of patients kept hidden until the very end
+  keep_empty_fraction: 0.2        # only keep 20% of the slices that have no tumor (training only)
+  num_workers: 2
 
 model:
-  architecture: "unet"
-  encoder: "resnet34"
-  encoder_weights: "imagenet"    # Transfer learning from ImageNet
-  in_channels: 4                  # 4 MRI modalities as input channels
-  classes: 3                      # 3 tumor sub-regions (WT, TC, ET)
+  name: unet            # "unet" = written from scratch, "resnet_unet" = pretrained encoder
+  base_channels: 32     # how wide the first layer is (only for "unet")
+  pretrained: true      # start from ImageNet weights (only for "resnet_unet")
 
 training:
-  batch_size: 4
-  epochs: 100
-  learning_rate: 0.0001
-  weight_decay: 0.00001
-  optimizer: "adam"
-  scheduler: "cosine"            # Cosine annealing LR schedule
-  early_stopping_patience: 15
+  epochs: 40
+  batch_size: 16
+  lr: 0.0003
+  weight_decay: 0.0001
+  patience: 8           # stop if validation Dice has not improved for this many epochs
+  amp: true             # mixed precision, only does something on an NVIDIA GPU
+  seed: 42
 
 loss:
-  type: "combined"               # Dice + Focal loss
   dice_weight: 0.5
   focal_weight: 0.5
-  focal_gamma: 2.0               # Focus on hard examples
+  focal_gamma: 2.0      # 0 turns focal loss into plain cross entropy
 
 augmentation:
-  random_flip: true
-  random_rotate: 15              # degrees
-  elastic_deform: true
-  intensity_shift: 0.1
-  intensity_scale: 0.1
-  random_crop_size: [128, 128, 128]
-
-evaluation:
-  metrics: ["dice", "hausdorff95", "sensitivity", "specificity"]
-  save_predictions: true
-  save_gradcam: true
+  flip: true
+  rotate_degrees: 15
+  scale: 0.1            # zoom in or out by up to 10%
+  intensity: 0.1        # make each scan up to 10% brighter or darker
+  noise_std: 0.05
 
 paths:
-  checkpoint_dir: "results/models"
-  log_dir: "results/logs"
-  figure_dir: "results/figures"
+  results_dir: results  # models, logs and figures are saved inside this folder

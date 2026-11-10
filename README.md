@@ -1,205 +1,192 @@
-# 🧠 Brain Tumor Segmentation from MRI using Deep Learning
+# 🧠 Brain Tumor Segmentation from MRI
 
-> A deep learning pipeline for automated brain tumor segmentation from multi-modal MRI scans, combining state-of-the-art computer vision with neuroscience-informed analysis.
+> A U-Net that outlines brain tumors on MRI scans, trained on the BraTS glioma dataset. I built it to learn deep learning properly and to connect it with what I studied in neuroscience.
 
+[![tests](https://github.com/JulianMunozCarrera/brain-tumor-segmentation/actions/workflows/tests.yml/badge.svg)](https://github.com/JulianMunozCarrera/brain-tumor-segmentation/actions/workflows/tests.yml)
 [![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)](https://python.org)
-[![PyTorch](https://img.shields.io/badge/PyTorch-2.0+-ee4c2c.svg)](https://pytorch.org)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.3+-ee4c2c.svg)](https://pytorch.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/JulianMunozCarrera/brain-tumor-segmentation/blob/main/notebooks/train_on_colab.ipynb)
 
 ---
 
-## Overview
+## What it does
 
-Brain tumors are among the most challenging pathologies in neurosurgery. Accurate segmentation of tumor regions from MRI is critical for surgical planning, treatment monitoring, and prognostic assessment — yet manual segmentation is time-consuming and subject to inter-rater variability.
+A brain MRI exam is really four different scans of the same head (T1, T1 with contrast, T2 and FLAIR). Each one makes different tissue bright. The model looks at all four at once and marks every voxel as belonging to one of three tumor regions:
 
-This project implements a **U-Net-based segmentation pipeline** trained on the [BraTS (Brain Tumor Segmentation) Challenge](https://www.synapse.org/brats) dataset, capable of delineating three clinically meaningful tumor sub-regions:
+- **Whole Tumor (WT)**: everything abnormal, including the swelling around the tumor
+- **Tumor Core (TC)**: the solid tumor without the swelling
+- **Enhancing Tumor (ET)**: the part that lights up after contrast is injected
 
-- **Enhancing Tumor (ET)** — the active, contrast-enhancing core visible on T1-weighted post-gadolinium MRI
-- **Tumor Core (TC)** — includes the enhancing tumor, necrotic core, and non-enhancing solid tumor
-- **Whole Tumor (WT)** — the complete tumor extent including peritumoral edema
+Doing this by hand takes a neuroradiologist a long time per patient, and two experts will not draw exactly the same outline. That is the reason people want to automate it.
 
-### Why These Sub-Regions Matter (A Neuroscience Perspective)
+### Why these three regions matter
 
-From a neurosurgical standpoint, each sub-region carries distinct clinical significance:
+- **Enhancing tumor** shows where the blood-brain barrier has broken down, which points to active, high grade tumor. It is usually the main target for maximal safe resection.
+- **The non enhancing core** includes necrosis, tissue that outgrew its blood supply. Necrosis is one of the hallmarks of glioblastoma.
+- **The swelling** (bright on FLAIR) is not just water. In high grade gliomas it also contains infiltrating tumor cells, so the line between "tumor" and "brain" is blurry in the biology itself, not only in the image.
 
-- **Enhancing tumor** reflects regions of blood-brain barrier breakdown, indicating active angiogenesis and high-grade malignancy. These are typically the primary targets for maximal safe resection.
-- **The necrotic core** represents tissue that has outgrown its blood supply — a hallmark of glioblastoma (WHO Grade IV) and a key factor in prognosis.
-- **Peritumoral edema** (FLAIR-hyperintense regions) often contains infiltrative tumor cells in high-grade gliomas, making the boundary between "tumor" and "brain" biologically ambiguous — one of the fundamental challenges in neurosurgical oncology.
-
-Understanding these biological distinctions is what separates a meaningful segmentation model from a purely technical exercise.
+More on this in [docs/neuroscience_analysis.md](docs/neuroscience_analysis.md).
 
 ---
 
-## Features
-
-- **Multi-modal MRI input**: Processes T1, T1-contrast enhanced (T1ce), T2, and FLAIR sequences simultaneously
-- **U-Net architecture** with ResNet34 encoder (transfer learning from ImageNet)
-- **Custom loss functions**: Combined Dice + Focal loss optimized for class imbalance
-- **Comprehensive evaluation**: Dice coefficient, Hausdorff distance, sensitivity, specificity
-- **Model interpretability**: Grad-CAM visualizations showing which MRI regions drive predictions
-- **Full training pipeline**: Data loading, augmentation, training, validation, and inference
-- **Neuroscience-informed analysis**: Biological context for model behavior and failure modes
-
----
-
-## Project Structure
+## How it works
 
 ```
-brain-tumor-segmentation/
-│
-├── README.md
-├── requirements.txt
-├── setup.py
-├── .gitignore
-│
-├── configs/
-│   └── config.yaml              # Hyperparameters, paths, training settings
-│
-├── data/
-│   ├── raw/                     # Raw BraTS data (not tracked by git)
-│   └── processed/               # Preprocessed numpy arrays
-│
-├── src/
-│   ├── __init__.py
-│   ├── dataset.py               # Custom PyTorch Dataset for BraTS MRI data
-│   ├── model.py                 # U-Net architecture definition
-│   ├── losses.py                # Dice loss, focal loss, combined loss
-│   ├── metrics.py               # Dice coefficient, Hausdorff distance, etc.
-│   ├── train.py                 # Training loop with validation
-│   ├── predict.py               # Inference on new MRI scans
-│   ├── transforms.py            # Data augmentation pipeline
-│   └── visualization.py         # Grad-CAM, overlay plots, metric dashboards
-│
-├── notebooks/
-│   ├── 01_data_exploration.ipynb      # EDA: visualize MRI modalities & labels
-│   ├── 02_preprocessing.ipynb         # Normalization, cropping, patching
-│   ├── 03_training_experiments.ipynb   # Training runs & hyperparameter tuning
-│   └── 04_results_analysis.ipynb      # Final evaluation & neuroscience discussion
-│
-├── results/
-│   ├── figures/                 # Generated plots and visualizations
-│   ├── models/                  # Saved model checkpoints
-│   └── logs/                    # TensorBoard training logs
-│
-└── docs/
-    └── neuroscience_analysis.md # Biological interpretation of model behavior
+raw scans (.nii.gz)
+   │  preprocess.py   normalize each scan, crop to the brain, save slices as numpy
+   ▼
+2D slices (4 channels)
+   │  train.py        U-Net, Dice + focal loss, augmentation, mixed precision
+   ▼
+trained model
+   │  evaluate.py     stack the slice predictions back into a 3D brain, score per patient
+   ▼
+Dice, HD95, sensitivity, specificity for WT / TC / ET
 ```
 
----
+Two models are included so they can be compared:
 
-## Getting Started
+| Model | What it is |
+|---|---|
+| `unet` | A U-Net I wrote from scratch (about 7.8M parameters) |
+| `resnet_unet` | The same decoder on top of a ResNet34 encoder pretrained on ImageNet, with the first layer changed to take 4 MRI channels (about 24M parameters) |
 
-### Prerequisites
+## Things I was careful about
 
-- Python 3.10+
-- CUDA-capable GPU (recommended: 8GB+ VRAM)
-- ~20GB disk space for BraTS dataset
+These are the parts that are easy to get wrong and quietly give you a score that looks great and means nothing.
 
-### Installation
+- **Split by patient, not by slice.** Neighbouring slices of one brain look almost identical. If they land on both sides of the split, the model has effectively seen the test set. BraTS 2024 also has several scans of the same patient from different days, so I group by patient ID before splitting.
+- **A test set that is never touched.** Validation patients are used to choose the best checkpoint, so their score is slightly optimistic. The numbers I report come from separate test patients.
+- **Score in 3D, per patient.** The model works on 2D slices, but the evaluation rebuilds the full volume and scores each patient, the way BraTS does. Averaging over slices would give a different (and less meaningful) number.
+- **Label numbers changed between BraTS years.** Enhancing tumor is label 4 in the 2021 data and label 3 from 2023 on, and in 2024 label 4 means resection cavity instead. The preprocessing maps everything to one convention so this cannot silently break the masks.
+- **Loss in full precision.** With mixed precision, summing a whole batch of pixels for the Dice loss overflows 16 bit floats, so the loss is always computed in 32 bit.
 
-```bash
-git clone https://github.com/YOUR_USERNAME/brain-tumor-segmentation.git
-cd brain-tumor-segmentation
-pip install -r requirements.txt
-```
+The reasoning behind each choice is written up in [docs/design_notes.md](docs/design_notes.md).
 
-### Dataset
+## Experiments
 
-1. Register for the [BraTS Challenge](https://www.synapse.org/brats) on Synapse
-2. Download the training dataset
-3. Place files in `data/raw/`
-
-```bash
-python src/dataset.py --preprocess --data_dir data/raw/ --output_dir data/processed/
-```
-
-### Training
-
-```bash
-python src/train.py --config configs/config.yaml
-```
-
-Monitor training with TensorBoard:
-```bash
-tensorboard --logdir results/logs/
-```
-
-### Inference
-
-```bash
-python src/predict.py --model results/models/best_model.pth --input path/to/mri_scan/
-```
+1. **From scratch vs pretrained encoder.** Does starting from ImageNet weights help on MRI, which looks nothing like a photo?
+2. **Which scan matters for which region?** `ablation.py` blanks out one MRI scan at a time and measures how much Dice is lost. Radiology says T1 with contrast should matter most for enhancing tumor and FLAIR for whole tumor, so this checks whether the model learned the same thing.
+3. **Grad-CAM.** Heat maps of where the network is looking when it marks each region.
 
 ---
 
 ## Results
 
-> *Results will be updated as training experiments are completed.*
+> Training on the full dataset is in progress. This table is produced by `python -m src.evaluate` on the held out test patients and will be filled in from that output, along with example predictions and the ablation chart.
 
-| Tumor Region     | Dice Score | Hausdorff95 (mm) | Sensitivity | Specificity |
-|------------------|-----------|-------------------|-------------|-------------|
-| Whole Tumor      | —         | —                 | —           | —           |
-| Tumor Core       | —         | —                 | —           | —           |
-| Enhancing Tumor  | —         | —                 | —           | —           |
-
----
-
-## Neuroscience-Informed Analysis
-
-One of the unique aspects of this project is interpreting model behavior through a neuroscience lens. Key questions explored in `docs/neuroscience_analysis.md`:
-
-- **Why does the model struggle with enhancing tumor boundaries?** — The biological reality of infiltrative glioma growth means there is no "true" boundary; tumor cells extend beyond contrast enhancement.
-- **What MRI modalities does the model rely on most?** — Grad-CAM analysis reveals modality-specific attention patterns that align with known radiological signatures (e.g., FLAIR for edema, T1ce for enhancement).
-- **How do different tumor grades affect segmentation accuracy?** — WHO grade correlates with tumor heterogeneity, directly impacting model performance.
-- **Clinical failure modes** — Analysis of cases where the model fails and the neuroanatomical reasons why (e.g., tumors near the ventricles, midline shift, post-surgical cavities).
+| Tumor Region    | Dice (mean ± std) | Dice (median) | HD95 mm (mean) | Sensitivity | Specificity |
+|-----------------|-------------------|---------------|----------------|-------------|-------------|
+| Whole Tumor     | -                 | -             | -              | -           | -           |
+| Tumor Core      | -                 | -             | -              | -           | -           |
+| Enhancing Tumor | -                 | -             | -              | -           | -           |
 
 ---
 
-## Technical Deep Dive
+## Run it yourself
 
-### Architecture
-The model uses a **U-Net** with a **ResNet34 encoder** pretrained on ImageNet. The encoder-decoder structure with skip connections is particularly well-suited for medical image segmentation because it preserves fine spatial details needed for precise tumor boundary delineation while leveraging deep semantic features for region classification.
+### Install
 
-### Loss Function
-Standard cross-entropy loss fails for tumor segmentation due to extreme class imbalance (tumor voxels represent <2% of the brain volume). This project uses a combined **Dice Loss + Focal Loss**:
-- **Dice Loss** directly optimizes the overlap metric we care about
-- **Focal Loss** down-weights easy-to-classify background voxels, focusing learning on the hard boundary cases
+```bash
+git clone https://github.com/JulianMunozCarrera/brain-tumor-segmentation.git
+cd brain-tumor-segmentation
+pip install -r requirements.txt
+```
 
-### Data Augmentation
-Medical imaging datasets are small. The augmentation pipeline includes random rotations, elastic deformations, intensity shifts, and random cropping — all applied consistently across the four MRI modalities to maintain spatial alignment.
+### Try the whole pipeline in a few minutes (no real data needed)
+
+This uses fake blob "brains" just to show that every step runs. It works on a laptop CPU.
+
+```bash
+python scripts/make_synthetic_data.py --out data/synthetic --n 12
+python -m src.preprocess --raw_dir data/synthetic --out_dir data/processed
+python -m src.train --epochs 3
+python -m src.evaluate
+python -m src.visualization
+```
+
+### Train on the real data
+
+1. Request access to BraTS on [Synapse](https://www.synapse.org/brats) and download the adult glioma (GLI) training data.
+2. Unzip it into `data/raw/`. Each case is a folder with four scans and a `seg` file.
+3. Run:
+
+```bash
+python -m src.preprocess                 # once, about an hour for everything
+python -m src.train                      # add --resume to continue an interrupted run
+python -m src.evaluate                   # test set scores
+python -m src.ablation                   # which scan matters for which region
+python -m src.visualization              # curves, example predictions, Grad-CAM
+```
+
+No NVIDIA GPU? Open [notebooks/train_on_colab.ipynb](notebooks/train_on_colab.ipynb) in Google Colab. The code also runs on Apple Silicon (MPS) and on CPU, just slower.
+
+### Segment a single case
+
+```bash
+python -m src.predict --case data/raw/BraTS-GLI-00005-100 --out prediction.nii.gz
+```
+
+The output lines up with the original scans and can be opened on top of them in ITK-SNAP or 3D Slicer.
+
+### Tests
+
+```bash
+pytest
+```
 
 ---
 
-## Roadmap
+## Project structure
 
-- [x] Project structure and documentation
-- [ ] Data loading and preprocessing pipeline
-- [ ] U-Net model implementation
-- [ ] Training pipeline with Dice + Focal loss
-- [ ] Evaluation metrics and visualization
-- [ ] Grad-CAM interpretability analysis
-- [ ] Neuroscience analysis write-up
-- [ ] Hyperparameter optimization
-- [ ] Model comparison (U-Net vs. Attention U-Net vs. nnU-Net)
+```
+brain-tumor-segmentation/
+├── configs/config.yaml          every setting in one place
+├── src/
+│   ├── preprocess.py            raw scans -> normalized, cropped numpy slices
+│   ├── dataset.py               PyTorch Dataset + the patient level split
+│   ├── transforms.py            augmentation (flip, rotate, zoom, brightness, noise)
+│   ├── model.py                 U-Net from scratch + ResNet34 U-Net
+│   ├── losses.py                Dice loss, focal loss
+│   ├── metrics.py               Dice, HD95, sensitivity, specificity
+│   ├── train.py                 training loop, checkpoints, early stopping
+│   ├── evaluate.py              3D per patient scores on the test set
+│   ├── predict.py               segment one case and save a .nii.gz
+│   ├── ablation.py              hide one MRI scan at a time
+│   ├── visualization.py         curves, overlays, Grad-CAM
+│   ├── labels.py                label numbers <-> the three regions
+│   └── utils.py
+├── scripts/make_synthetic_data.py   fake data for testing
+├── tests/                       unit tests + an end to end run on fake data
+├── notebooks/                   data exploration, Colab training
+└── docs/                        design notes, neuroscience analysis
+```
 
 ---
+
+## Limitations
+
+- **2D, not 3D.** The model sees one slice at a time and has no idea what is above or below it. A 3D network like nnU-Net does better, but it does not fit on a free Colab GPU. This is the biggest thing I would change with more compute.
+- **Resection cavity is ignored.** BraTS 2024 is post-treatment data and labels the surgical cavity as its own class. I kept the classic three regions, so the cavity is treated as background.
+- **Not the official metric.** BraTS 2024 ranks teams with lesion-wise Dice. I report the older per-case Dice and HD95, so my numbers are not directly comparable to the 2024 leaderboard.
+- **Research code.** This is a learning project. It is not a medical device and should not be used on real patients.
 
 ## References
 
 - Ronneberger, O., Fischer, P., & Brox, T. (2015). U-Net: Convolutional Networks for Biomedical Image Segmentation.
 - Menze, B. H., et al. (2015). The Multimodal Brain Tumor Image Segmentation Benchmark (BRATS).
+- de Verdier, M. C., et al. (2024). The 2024 Brain Tumor Segmentation (BraTS) Challenge: Glioma Segmentation on Post-treatment MRI.
 - Isensee, F., et al. (2021). nnU-Net: a self-configuring method for deep learning-based biomedical image segmentation.
-
----
+- Lin, T.-Y., et al. (2017). Focal Loss for Dense Object Detection.
+- Selvaraju, R. R., et al. (2017). Grad-CAM: Visual Explanations from Deep Networks via Gradient-based Localization.
 
 ## License
 
-This project is licensed under the MIT License — see [LICENSE](LICENSE) for details.
-
----
+MIT, see [LICENSE](LICENSE).
 
 ## Author
 
-**[Your Name]** — CS (AI/ML) · Neuroscience · Aspiring Neurosurgeon
+**Julian Munoz** · CS (AI/ML) · Neuroscience · Aspiring Neurosurgeon
 
 *Building at the intersection of artificial intelligence and neurosurgery.*

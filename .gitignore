@@ -205,3 +205,19 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# data and trained models are too big for git (and BraTS data is not mine to share)
+data/raw/*
+data/processed/*
+data/synthetic/
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+results/models/*
+!results/models/.gitkeep
+results/logs/*
+!results/logs/.gitkeep
+*.nii
+*.nii.gz
+*.npy
+*.pt
+.DS_Store
