@@ -187,6 +187,4 @@ MIT, see [LICENSE](LICENSE).
 
 ## Author
 
-**Julian Munoz** · CS (AI/ML) · Neuroscience · Aspiring Neurosurgeon
-
-*Building at the intersection of artificial intelligence and neurosurgery.*
+**Julian Munoz** · CS (AI/ML) · Neuroscience
