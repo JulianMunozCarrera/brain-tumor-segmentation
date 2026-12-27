@@ -6,7 +6,7 @@ Why the project is built the way it is. I wrote these down mostly so I would rem
 
 A full scan is roughly 180 x 220 x 180 voxels times 4 scans. A 3D U-Net on that needs far more GPU memory than a free Colab T4 has, unless you train on small patches, which adds a lot of machinery.
 
-So the model sees one axial slice at a time (4 channels, 192 x 192). This trains in an afternoon on free hardware.
+So the model sees one axial slice at a time (4 channels, 192 x 192). 40 epochs took about an hour and a half on a free Colab T4.
 
 The cost: the model cannot see the slices above and below. A blob on one slice might obviously be tumor if you could see it continue through the next five. I accept this for now and list it under limitations.
 
@@ -65,11 +65,11 @@ One bug worth remembering: with mixed precision the network outputs 16 bit float
 
 ## 8. Two models
 
-`unet` is written from scratch so that I understand every layer. `resnet_unet` swaps the downward half for a ResNet34 pretrained on ImageNet.
+`unet` has no pretrained parts, so every layer is there to read in `model.py`. `resnet_unet` swaps the downward half for a ResNet34 pretrained on ImageNet.
 
 ResNet expects 3 colour channels and I have 4 MRI scans. I replace the first conv with a 4 channel one, copy the pretrained weights into the first 3 channels, and fill the 4th with their average, so the network still starts from something sensible.
 
-Whether photo features help on MRI is a real question, and comparing the two is one of the experiments.
+Whether photo features help on MRI is a real question, and comparing the two is one of the experiments. Short answer: it learned faster, but the final scores were too close to call on 35 test scans.
 
 ## 9. Training details
 

@@ -49,7 +49,7 @@ Two models are included so they can be compared:
 
 | Model | What it is |
 |---|---|
-| `unet` | A U-Net I wrote from scratch (about 7.8M parameters) |
+| `unet` | A plain U-Net trained from scratch, no pretrained weights (about 7.8M parameters) |
 | `resnet_unet` | The same decoder on top of a ResNet34 encoder pretrained on ImageNet, with the first layer changed to take 4 MRI channels (about 24M parameters) |
 
 ## Things I was careful about
@@ -74,13 +74,52 @@ The reasoning behind each choice is written up in [docs/design_notes.md](docs/de
 
 ## Results
 
-> Training on the full dataset is in progress. This table is produced by `python -m src.evaluate` on the held out test patients and will be filled in from that output, along with example predictions and the ablation chart.
+I used 271 scans from 118 patients (the BraTS 2024 GLI "additional training data" release), split by patient into 196 training, 40 validation and 35 test scans. These are the scores on the 35 test scans, for the U-Net trained from scratch:
 
-| Tumor Region    | Dice (mean ± std) | Dice (median) | HD95 mm (mean) | Sensitivity | Specificity |
-|-----------------|-------------------|---------------|----------------|-------------|-------------|
-| Whole Tumor     | -                 | -             | -              | -           | -           |
-| Tumor Core      | -                 | -             | -              | -           | -           |
-| Enhancing Tumor | -                 | -             | -              | -           | -           |
+| Tumor Region    | Dice (mean ± std) | Dice (median) | HD95 mm (mean) | HD95 mm (median) | Sensitivity | Specificity |
+|-----------------|-------------------|---------------|----------------|------------------|-------------|-------------|
+| Whole Tumor     | 0.870 ± 0.177     | 0.920         | 14.1           | 3.0              | 0.918       | 0.9990      |
+| Tumor Core      | 0.748 ± 0.300     | 0.877         | 48.2           | 3.5              | 0.788       | 0.9998      |
+| Enhancing Tumor | 0.781 ± 0.270     | 0.887         | 36.9           | 2.0              | 0.800       | 0.9998      |
+
+The medians are a lot better than the means. On a typical scan nearly all of the outline is within 2 to 4 mm of the expert one, but a few scans go badly wrong and drag the average down. Those are the ones I want to fix next.
+
+A good case (Dice 0.96 to 0.97):
+
+![Prediction next to the expert labels, good case](results/figures/BraTS-GLI-02408-100_prediction.png)
+
+A weaker one. The core is right, but the swelling is off (whole tumor Dice 0.76):
+
+![Prediction next to the expert labels, weaker case](results/figures/BraTS-GLI-02405-100_prediction.png)
+
+### From scratch vs pretrained
+
+| Model | Validation Dice (best) | WT | TC | ET |
+|---|---|---|---|---|
+| `unet`, from scratch | 0.881 | **0.870** | 0.748 | 0.781 |
+| `resnet_unet`, pretrained | 0.871 | 0.852 | **0.801** | **0.803** |
+
+(WT, TC and ET are mean Dice on the test scans.)
+
+No clear winner. The pretrained model learned much faster: it reached 0.871 validation Dice in 7 epochs, and the plain U-Net needed 25 to pass that. On the test scans it did better on the core and enhancing tumor and worse on the whole tumor. The medians are almost the same, so the gap comes from a few hard scans, and 35 scans is too few to call it. The pretrained run also stopped early at epoch 15, while its learning rate was still high, so it may have had more to give.
+
+### Which scan matters for which region
+
+![Dice lost when each MRI scan is hidden](results/figures/modality_ablation.png)
+
+| Hidden scan | WT | TC | ET |
+|---|---|---|---|
+| none | 0.870 | 0.748 | 0.781 |
+| T1 | 0.782 | 0.622 | 0.638 |
+| T1c | 0.835 | 0.189 | 0.178 |
+| T2 | 0.797 | 0.816 | 0.823 |
+| FLAIR | 0.175 | 0.365 | 0.382 |
+
+The two big effects match radiology. Without T1c the model can barely find enhancing tumor, and without FLAIR it can barely find the whole tumor. The surprise is T2: hiding it made the core and enhancing scores slightly *better*. I go through this in [docs/neuroscience_analysis.md](docs/neuroscience_analysis.md).
+
+### Training curves
+
+![Loss and validation Dice over 40 epochs](results/figures/training_curves.png)
 
 ---
 
@@ -167,6 +206,8 @@ brain-tumor-segmentation/
 
 ## Limitations
 
+- **Small test set.** 35 scans from 18 patients, and one train/test split. The averages move a lot if one or two scans change.
+- **Grad-CAM is only a rough guide.** The heat maps usually cover the tumor, but some also light up the empty background next to the head, so I trust the hidden scan experiment more.
 - **2D, not 3D.** The model sees one slice at a time and has no idea what is above or below it. A 3D network like nnU-Net does better, but it does not fit on a free Colab GPU. This is the biggest thing I would change with more compute.
 - **Resection cavity is ignored.** BraTS 2024 is post-treatment data and labels the surgical cavity as its own class. I kept the classic three regions, so the cavity is treated as background.
 - **Not the official metric.** BraTS 2024 ranks teams with lesion-wise Dice. I report the older per-case Dice and HD95, so my numbers are not directly comparable to the 2024 leaderboard.

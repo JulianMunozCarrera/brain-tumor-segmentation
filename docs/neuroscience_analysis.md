@@ -39,13 +39,34 @@ The point of this document is to connect what the model does with the biology be
 
 ## 3. What I found
 
-*To be written after the full training run. Each point above gets checked against these outputs:*
+Scores are from the from-scratch U-Net on the 35 test scans.
 
-| Prediction | Where to look |
-|---|---|
-| 1, 6 | `results/metrics_test.md` and `results/metrics_test_per_case.csv` |
-| 2, 3, 4 | `results/modality_ablation.csv` and `results/figures/modality_ablation.png` |
-| 5, 7, 8 | the worst cases in `metrics_test_per_case.csv`, drawn with `python -m src.visualization --case <name>` |
+| # | Prediction | Result |
+|---|---|---|
+| 1 | WT highest, ET lowest | Half right. WT was highest (0.870), but **TC was lowest (0.748)**, not ET (0.781) |
+| 2 | Hiding T1c wrecks ET, barely touches WT | Right. ET 0.781 to 0.178, WT 0.870 to 0.835 |
+| 3 | Hiding FLAIR hurts WT most, but less than T1c hurts ET | First part right, second part wrong. WT fell from 0.870 to 0.175, the biggest drop of all |
+| 4 | Plain T1 matters least | Wrong. T2 mattered least |
+| 5 | HD95 worse for WT than its Dice suggests | Not supported. WT had the best mean HD95 (14.1 mm) |
+| 6 | ET mean well below ET median | Right. Mean 0.781, median 0.887 |
+| 7 | Resection cavities mislabelled as core | Not checked yet |
+| 8 | Top and bottom of the tumor worse than the middle | Not checked yet |
+
+**T1c and enhancing tumor.** This was the check I cared about most. Enhancement is contrast leaking through a broken blood-brain barrier, and only T1c shows it. Taking T1c away nearly wiped out ET, so the model is reading the contrast and not some shortcut. TC fell with it (0.748 to 0.189), which makes sense because most of the core boundary is the enhancing rim.
+
+**FLAIR and whole tumor.** I expected T2 to cover for a missing FLAIR, since both show water. It did not. On T2, CSF is as bright as swelling, so the ventricles and the swelling are hard to tell apart. FLAIR darkens the CSF, and the model seems to have leaned on that almost completely.
+
+**T2 was a surprise.** Hiding T2 made TC and ET slightly better (0.748 to 0.816, and 0.781 to 0.823). I would not read this as "T2 is useless". WT still got worse without it, and on 35 scans a couple of cases changing could explain the gain. The proper test is to retrain without T2 and compare.
+
+One caution about this whole experiment: it shows what *this* model relies on, not what information each scan contains. The model never saw a missing scan in training, so it had no chance to learn to cope.
+
+**Why TC and not ET came last.** TC includes the non enhancing core, which is dark on T1c and has no single scan that makes it stand out. It could also be prediction 7, cavities being called core. I have to look at the worst cases to know.
+
+**A few bad scans, not a general weakness.** For all three regions the median is well above the mean. The mean HD95 for TC is 48 mm but the median is 3.5 mm. When a region is missed completely HD95 gets a fixed 373 mm penalty, so a few total misses would be enough to cause that.
+
+**Grad-CAM.** In most of the examples the heat sits on the tumor. In some it also lights up the empty background beside the head, which cannot be evidence of anything. In one slice with no core or enhancing tumor, the TC and ET maps point at random places, because there is nothing to explain there. The maps are coarse (12 x 12 pixels stretched to full size), so I treat them as a rough picture only.
+
+**Next:** draw the worst TC scans from `metrics_test_per_case.csv` with `python -m src.visualization --case <name>` and check predictions 7 and 8.
 
 ## 4. Why this matters clinically
 
