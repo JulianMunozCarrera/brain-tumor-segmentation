@@ -97,12 +97,12 @@ results/     scores and figures
 - The official 2024 leaderboard scores each lesion separately. I use normal per-scan Dice, so the numbers can't be compared directly.
 - This is a student project, not something to use on real patients.
 
-## To do
+## To do**
 
 - [ ] Look at the worst scans and figure out why they fail
 - [ ] Write up the neuroscience side ([docs/neuroscience_analysis.md](docs/neuroscience_analysis.md))
-- [ ] Train on the full BraTS 2024 set
-- [ ] Small demo website
+- [ ] Train on the full BraTS 2024 set (almost 35GB might have to resume on free colab notebooks)
+- [ ] Small demo website (maybe)
 
 ## References
 
@@ -110,7 +110,3 @@ results/     scores and figures
 - de Verdier et al. (2024), The 2024 BraTS Challenge: Glioma Segmentation on Post-treatment MRI
 - Lin et al. (2017), Focal Loss for Dense Object Detection
 - Selvaraju et al. (2017), Grad-CAM
-
-MIT license.
-
-**Julian Munoz** · CS (AI/ML) · Neuroscience
